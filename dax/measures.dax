@@ -1,0 +1,101 @@
+// EV Charging Gap - DAX measures (all on table 'EV Gap')
+// Copied from the report's semantic model. Paste into DAX query view and click
+// "Update model with changes" to recreate them.
+
+DEFINE
+
+    // ---------- Base counts ----------
+    // Only count chargers where the council also has vehicle data, so ratios compare like with like
+    MEASURE 'EV Gap'[Matched Chargers] =
+        CALCULATE ( SUM ( 'EV Gap'[Chargers] ), 'EV Gap'[Data Status] = "Matched" )
+
+    MEASURE 'EV Gap'[Matched Rapid Chargers] =
+        CALCULATE ( SUM ( 'EV Gap'[Rapid Chargers] ), 'EV Gap'[Data Status] = "Matched" )
+
+    MEASURE 'EV Gap'[EVs (All)] =
+        SUM ( 'EV Gap'[Plug-in Vehicles] )
+
+    MEASURE 'EV Gap'[EVs (Private)] =
+        SUM ( 'EV Gap'[Private EVs] )
+
+    // ---------- Ratios ----------
+    MEASURE 'EV Gap'[EVs per Charger (All)] =
+        DIVIDE ( [EVs (All)], [Matched Chargers] )
+
+    // The headline metric: company fleets are registered at head-office addresses,
+    // so private keepership is a better proxy for who actually needs local public chargers
+    MEASURE 'EV Gap'[Private EVs per Charger] =
+        DIVIDE ( [EVs (Private)], [Matched Chargers] )
+
+    MEASURE 'EV Gap'[Company EV Share] =
+        DIVIDE ( SUM ( 'EV Gap'[Company EVs] ), [EVs (All)] )
+
+    MEASURE 'EV Gap'[Rapid Chargers per 1,000 Private EVs] =
+        DIVIDE ( [Matched Rapid Chargers] * 1000, [EVs (Private)] )
+
+    // ---------- Snapshot versions ----------
+    MEASURE 'EV Gap'[Private EVs per Charger Jan 2026] =
+        CALCULATE ( [Private EVs per Charger], 'EV Gap'[Snapshot Date] = DATE ( 2026, 1, 1 ) )
+
+    MEASURE 'EV Gap'[Private EVs per Charger Jul 2026] =
+        CALCULATE ( [Private EVs per Charger], 'EV Gap'[Snapshot Date] = DATE ( 2026, 7, 1 ) )
+
+    MEASURE 'EV Gap'[Chargers Jul 2026] =
+        CALCULATE ( [Matched Chargers], 'EV Gap'[Snapshot Date] = DATE ( 2026, 7, 1 ) )
+
+    MEASURE 'EV Gap'[EVs (All) Jul 2026] =
+        CALCULATE ( [EVs (All)], 'EV Gap'[Snapshot Date] = DATE ( 2026, 7, 1 ) )
+
+    MEASURE 'EV Gap'[EVs (Private) Jul 2026] =
+        CALCULATE ( [EVs (Private)], 'EV Gap'[Snapshot Date] = DATE ( 2026, 7, 1 ) )
+
+    MEASURE 'EV Gap'[Company EV Share Jul 2026] =
+        CALCULATE ( [Company EV Share], 'EV Gap'[Snapshot Date] = DATE ( 2026, 7, 1 ) )
+
+    MEASURE 'EV Gap'[EVs per Charger (All) Jul 2026] =
+        CALCULATE ( [EVs per Charger (All)], 'EV Gap'[Snapshot Date] = DATE ( 2026, 7, 1 ) )
+
+    MEASURE 'EV Gap'[Rapid per 1,000 Private EVs Jul 2026] =
+        CALCULATE ( [Rapid Chargers per 1,000 Private EVs], 'EV Gap'[Snapshot Date] = DATE ( 2026, 7, 1 ) )
+
+    // ---------- Change and council counts (used in the KPI cards) ----------
+    MEASURE 'EV Gap'[Gap Change Jan to Jul] =
+        [Private EVs per Charger Jul 2026] - [Private EVs per Charger Jan 2026]
+
+    MEASURE 'EV Gap'[Councils Getting Worse] =
+        COUNTROWS (
+            FILTER (
+                VALUES ( 'EV Gap'[LA Code] ),
+                [Gap Change Jan to Jul] > 0
+                    && NOT ISBLANK ( [Private EVs per Charger Jan 2026] )
+            )
+        )
+
+    MEASURE 'EV Gap'[Councils over 50 (All EVs)] =
+        COUNTROWS (
+            FILTER (
+                VALUES ( 'EV Gap'[LA Code] ),
+                CALCULATE ( [EVs per Charger (All)], 'EV Gap'[Snapshot Date] = DATE ( 2026, 7, 1 ) ) > 50
+            )
+        )
+
+    MEASURE 'EV Gap'[Councils over 50 (Private EVs)] =
+        COUNTROWS (
+            FILTER ( VALUES ( 'EV Gap'[LA Code] ), [Private EVs per Charger Jul 2026] > 50 )
+        )
+
+    // ---------- Data quality ----------
+    MEASURE 'EV Gap'[Unmatched Councils] =
+        CALCULATE (
+            DISTINCTCOUNT ( 'EV Gap'[LA Code] ),
+            'EV Gap'[Data Status] = "No match - council code changed"
+        )
+
+EVALUATE
+    ROW (
+        "Private EVs per Charger Jul 2026", [Private EVs per Charger Jul 2026],
+        "Councils over 50 (All EVs)", [Councils over 50 (All EVs)],
+        "Councils over 50 (Private EVs)", [Councils over 50 (Private EVs)],
+        "Councils Getting Worse", [Councils Getting Worse],
+        "Unmatched Councils", [Unmatched Councils]
+    )
